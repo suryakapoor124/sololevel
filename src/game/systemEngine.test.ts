@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   activateRecoveryRation,
   allocateAbilityPoint,
+  buildScreenNarration,
   calculateQuestRewards,
   claimMinimumSurvival,
   claimQuestCompleteRewards,
@@ -29,6 +30,7 @@ import {
   updatePlayerProfile,
   upsertShopItem,
 } from './systemEngine';
+import { formatAnimeSystemScript, getVoiceParameters, rankSystemVoice } from '../utils/voiceEngine';
 
 test('default profile is calibrated for 80 kg 5\'8" beginner in E-Rank Exam Mode', () => {
   const state = createInitialState('2026-12-11', true);
@@ -270,4 +272,54 @@ test('Hunter Profile summary aggregates current situation, BMI, weight progress,
   assert.equal(afterWeightSummary.readyToExtractCount, 1);
   assert.equal(afterWeightSummary.bosses[0].status, 'READY');
   assert.match(afterWeightSummary.directive, /ARISE/);
+});
+
+test('anime System voice engine selects natural human voice, formats scripts, and builds narration for all screens', () => {
+  const state = createInitialState('2026-12-11', true);
+  assert.equal(state.voiceSettings.enabled, true);
+  assert.equal(state.voiceSettings.autoNarrateScreens, true);
+  assert.equal(state.voiceSettings.preset, 'anime_system');
+
+  const ukFemale = { name: 'Google UK English Female', lang: 'en-GB', voiceURI: 'uk-f', localService: true };
+  const deepMale = { name: 'Google UK English Male', lang: 'en-GB', voiceURI: 'uk-m', localService: true };
+  const novelty = { name: 'Zarvox', lang: 'en-US', voiceURI: 'zarvox', localService: true };
+
+  // Normal System voice favors natural female voice over male and rejects novelty voices
+  assert.ok(rankSystemVoice(ukFemale, false) > rankSystemVoice(deepMale, false));
+  assert.ok(rankSystemVoice(novelty, false) < -500);
+  // ARISE / Shadow Monarch mode favors deep male voice
+  assert.ok(rankSystemVoice(deepMale, true) > rankSystemVoice(ukFemale, true));
+
+  // Cleans System bracket syntax into crisp spoken anime phrasing
+  const cleaned = formatAnimeSystemScript('[ ! ] LEVEL UP — Reached Lv. 2 (+5 AP, 250 G, 78.0 kg)');
+  assert.equal(cleaned, 'Notification. LEVEL UP. Reached Level 2 (+5 Ability Points, 250 Gold, 78.0 kilograms)');
+
+  // Warning lowers pitch & rate; Arise uses deeper slower natural cadence
+  const normalP = getVoiceParameters('anime_system', 'normal');
+  const warnP = getVoiceParameters('anime_system', 'warning');
+  const ariseP = getVoiceParameters('anime_system', 'arise');
+  assert.ok(warnP.pitch < normalP.pitch && warnP.rate < normalP.rate);
+  assert.ok(ariseP.pitch < normalP.pitch && ariseP.rate < normalP.rate);
+
+  // Full screen narration covers all 5 main System windows with live player metrics
+  const questNarration = buildScreenNarration('quest', state, 3660);
+  assert.match(questNarration.text, /Daily Quest/i);
+  assert.match(questNarration.text, /5 push-ups/i);
+  assert.match(questNarration.text, /1 hour and 1 minute/i);
+
+  const statusNarration = buildScreenNarration('status', state, 3660);
+  assert.match(statusNarration.text, /Status Window/i);
+  assert.match(statusNarration.text, /Calorie Shield/i);
+
+  const shopNarration = buildScreenNarration('shop', state, 3660);
+  assert.match(shopNarration.text, /System Shop/i);
+  assert.match(shopNarration.text, /250 Gold/i);
+
+  const shadowNarration = buildScreenNarration('shadow', state, 3660);
+  assert.match(shadowNarration.text, /Shadow Army/i);
+  assert.match(shadowNarration.text, /80\.0 kilograms/i);
+
+  const profileNarration = buildScreenNarration('profile', state, 3660);
+  assert.match(profileNarration.text, /Hunter Profile/i);
+  assert.match(profileNarration.text, /BMI/i);
 });

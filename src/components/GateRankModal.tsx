@@ -1,23 +1,46 @@
-import React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Check, Lock, X } from 'lucide-react';
 import type { GateRankId, PlayerProfile } from '../game/types';
 import { GATE_RANK_ORDER, GATE_RANKS, getGateRankLockReason } from '../game/systemEngine';
 import { systemAudio } from '../utils/audioEngine';
+import { systemVoice } from '../utils/voiceEngine';
 import { GateRankBadge } from './GateRankBadge';
 import { SystemFrame } from './SystemFrame';
 
 interface GateRankModalProps {
   player: PlayerProfile;
+  autoNarrate?: boolean;
   onSelect: (rank: GateRankId) => void;
   onClose: () => void;
 }
 
 export const GateRankModal: React.FC<GateRankModalProps> = ({
   player,
+  autoNarrate = false,
   onSelect,
   onClose,
 }) => {
   const clearedRanks = player.clearedGateRanks ?? [];
+
+  const readGateInfoAloud = useCallback(
+    (force = true) => {
+      const activeCfg = GATE_RANKS[player.activeGateRank];
+      const nextLocked = GATE_RANK_ORDER.find((r) => Boolean(getGateRankLockReason(player, r)));
+      const nextMsg = nextLocked
+        ? `Next locked gate: ${nextLocked}-Rank, ${GATE_RANKS[nextLocked].name}. ${getGateRankLockReason(player, nextLocked)}.`
+        : 'All Gate Ranks from E to S are unlocked.';
+      const script = `Gate Rank Selector. Currently active: ${player.activeGateRank}-Rank, ${activeCfg.name}, with ${clearedRanks.length} of 5 gates cleared. ${nextMsg}`;
+      systemVoice.speak(script, { tone: 'normal', force });
+    },
+    [player, clearedRanks.length]
+  );
+
+  useEffect(() => {
+    if (autoNarrate) {
+      readGateInfoAloud(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -30,6 +53,8 @@ export const GateRankModal: React.FC<GateRankModalProps> = ({
         <SystemFrame
           header="[ SELECT GATE RANK ]"
           subtitle="Strict sequential progression — complete the previous Gate's Daily Quest to unlock the next rank"
+          onReadAloud={() => readGateInfoAloud(true)}
+          readAloudLabel="Read Gate Rank progression aloud"
           headerRight={
             <button
               type="button"

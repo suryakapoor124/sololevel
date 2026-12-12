@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Gift, Sparkles, X } from 'lucide-react';
 import type { SystemState } from '../game/types';
 import { calculateQuestRewards } from '../game/systemEngine';
 import { systemAudio } from '../utils/audioEngine';
+import { systemVoice } from '../utils/voiceEngine';
 import { SystemFrame } from './SystemFrame';
 
 interface QuestCompleteModalProps {
   state: SystemState;
+  autoNarrate?: boolean;
   onOpenRandomBox: () => void;
   onClaimRewards: () => void;
   onClose: () => void;
@@ -14,12 +16,32 @@ interface QuestCompleteModalProps {
 
 export const QuestCompleteModal: React.FC<QuestCompleteModalProps> = ({
   state,
+  autoNarrate = false,
   onOpenRandomBox,
   onClaimRewards,
   onClose,
 }) => {
   const rewards = calculateQuestRewards(state.player.activeGateRank, state.daily, 'full');
   const boxDrop = state.daily.randomBoxReward;
+
+  const readRewardsAloud = useCallback(
+    (force = true) => {
+      const boxPart = state.daily.randomBoxOpened && boxDrop
+        ? `Random Box opened: ${boxDrop.name}. ${boxDrop.description}`
+        : 'Reward 3: Your glowing Random Box is ready to open.';
+      const script = `Notification. Daily Quest, Preparing to Become Strong, has been cleared. Your rewards have arrived. Reward 1: plus ${rewards.gold} Gold. Reward 2: plus ${rewards.abilityPoints} Ability Points and plus ${rewards.xp} experience. ${boxPart}`;
+      systemVoice.speak(script, { tone: 'normal', force });
+    },
+    [rewards.gold, rewards.abilityPoints, rewards.xp, state.daily.randomBoxOpened, boxDrop]
+  );
+
+  useEffect(() => {
+    if (autoNarrate) {
+      readRewardsAloud(false);
+    }
+    // Narrate once on modal entry
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div
@@ -32,6 +54,8 @@ export const QuestCompleteModal: React.FC<QuestCompleteModalProps> = ({
         <SystemFrame
           header="[ QUEST COMPLETE ]"
           subtitle="Daily Quest: Preparing to Become Strong — Cleared"
+          onReadAloud={() => readRewardsAloud(true)}
+          readAloudLabel="Read Quest Complete rewards aloud"
           headerRight={
             <button
               type="button"

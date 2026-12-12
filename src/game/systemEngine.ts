@@ -1,4 +1,5 @@
 import type {
+  ActiveTab,
   DailyQuestState,
   GateRankConfig,
   GateRankId,
@@ -13,6 +14,7 @@ import type {
   StatKey,
   SystemAlarm,
   SystemState,
+  VoiceSettings,
 } from './types';
 
 export const STORAGE_KEY = 'solo_leveling_system_state_v1';
@@ -242,6 +244,13 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   calorieWarnings: true,
   shadowBosses: true,
   penaltyAlerts: true,
+};
+
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  enabled: true,
+  autoNarrateScreens: true,
+  preset: 'anime_system',
+  voiceURI: '',
 };
 
 export function getLocalDateKey(now: Date = new Date()): string {
@@ -557,6 +566,7 @@ export function createInitialState(dateKey: string = getLocalDateKey(), autoAwak
     ],
     alarms: DEFAULT_ALARMS.map((a) => ({ ...a })),
     notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+    voiceSettings: { ...DEFAULT_VOICE_SETTINGS },
     pendingQuestCompleteModal: false,
   };
 }
@@ -1418,6 +1428,105 @@ export function updatePlayerProfile(
   };
 }
 
+/**
+ * Generates concise, anime-accurate spoken briefings covering all important live
+ * information for each major System window so the System narrates your real state aloud.
+ */
+export function buildScreenNarration(
+  tab: ActiveTab,
+  state: SystemState,
+  secondsToMidnight: number = getSecondsUntilMidnight()
+): { text: string; tone: 'normal' | 'warning' } {
+  const { player, daily } = state;
+  const summary = getHunterProfileSummary(state);
+  const hoursLeft = Math.floor(secondsToMidnight / 3600);
+  const minsLeft = Math.floor((secondsToMidnight % 3600) / 60);
+
+  if (tab === 'quest') {
+    const rank = GATE_RANKS[player.activeGateRank];
+    const remaining: string[] = [];
+    if (!summary.checklist.pushupsDone) {
+      remaining.push(`${Math.max(0, summary.checklist.targets.pushups - daily.pushups)} push-ups`);
+    }
+    if (!summary.checklist.squatsDone) {
+      remaining.push(`${Math.max(0, summary.checklist.targets.squats - daily.squats)} squats`);
+    }
+    if (!summary.checklist.walkDone) {
+      remaining.push(`${Math.max(0, summary.checklist.targets.walkMinutes - daily.walkMinutes)} minutes of walking`);
+    }
+    if (!summary.checklist.waterDone) {
+      const remL = Math.max(0, (summary.checklist.targets.waterMl - daily.waterMl) / 1000).toFixed(1);
+      remaining.push(`${remL} liters of water`);
+    }
+
+    const timeRemainingPhrase = `${hoursLeft} ${hoursLeft === 1 ? 'hour' : 'hours'} and ${minsLeft} ${minsLeft === 1 ? 'minute' : 'minutes'}`;
+
+    if (daily.questCompleted) {
+      return {
+        tone: 'normal',
+        text: `Daily Quest, Preparing to Become Strong, is complete. Streak is ${player.streak} ${player.streak === 1 ? 'day' : 'days'}. Time until midnight reset: ${timeRemainingPhrase}.`,
+      };
+    }
+
+    const remText =
+      remaining.length > 0
+        ? `Remaining targets: ${remaining.join(', ')}.`
+        : 'All physical targets are complete. Open your three rewards now.';
+    const warnText = summary.calorieStatus.isPoisoned
+      ? `Warning: Calorie Shield breached by ${summary.calorieStatus.overBy} calories.`
+      : `Time remaining until reset: ${timeRemainingPhrase}. Failure to complete the daily quest will result in a penalty.`;
+
+    return {
+      tone: summary.calorieStatus.isPoisoned ? 'warning' : 'normal',
+      text: `Daily Quest: Preparing to Become Strong. ${player.activeGateRank}-Rank, ${rank.name}. ${summary.checklist.coreCount} of ${summary.checklist.coreTotal} core objectives complete. ${remText} ${warnText}`,
+    };
+  }
+
+  if (tab === 'status') {
+    const apText =
+      player.abilityPoints > 0 ? `You have ${player.abilityPoints} unallocated ability points.` : 'All ability points are allocated.';
+    const sleepText =
+      summary.sleepBuff === 'WELL_RESTED'
+        ? 'Well Rested buff active, plus twenty-five percent experience.'
+        : summary.sleepBuff === 'FATIGUE_DEBUFF'
+          ? 'Fatigue debuff active, workout targets reduced by thirty percent.'
+          : 'Sleep has not been logged today.';
+    const shieldText = summary.calorieStatus.isPoisoned
+      ? `Warning: Calorie Shield breached by ${summary.calorieStatus.overBy} calories.`
+      : `Calorie Shield intact with ${summary.calorieStatus.remaining} of ${daily.calorieLimit} mana points remaining.`;
+    return {
+      tone: summary.calorieStatus.isPoisoned ? 'warning' : 'normal',
+      text: `Status Window. ${player.name}, Level ${player.level}, ${summary.hunterRank}-Rank Hunter. ${shieldText} Strength ${player.stats.STR}, Agility ${player.stats.AGI}, Vitality ${player.stats.VIT}, Intelligence ${player.stats.INT}. ${apText} ${sleepText}`,
+    };
+  }
+
+  if (tab === 'shop') {
+    return {
+      tone: 'normal',
+      text: `System Shop. Available balance: ${player.gold} Gold. Inventory holds ${player.inventory.immunityPotions} Immunity ${player.inventory.immunityPotions === 1 ? 'Potion' : 'Potions'} and ${player.inventory.recoveryRations} Recovery ${player.inventory.recoveryRations === 1 ? 'Ration' : 'Rations'}.`,
+    };
+  }
+
+  if (tab === 'shadow') {
+    const readyBoss = summary.bosses.find((b) => b.status === 'READY');
+    const bossStatus = readyBoss
+      ? `${readyBoss.boss.bossName} has been defeated. Command Arise to extract ${readyBoss.boss.soldierName}.`
+      : summary.nextBoss
+        ? `Next Dungeon Boss: ${summary.nextBoss.bossName} at ${summary.nextBoss.targetWeightKg} kilograms. Lose ${Math.max(0, player.currentWeightKg - summary.nextBoss.targetWeightKg).toFixed(1)} more kilograms to defeat them.`
+        : 'All five Shadow Soldiers extracted. You reign as the Shadow Monarch.';
+    return {
+      tone: 'normal',
+      text: `Shadow Army. ${player.extractedShadows.length} of ${SHADOW_BOSSES.length} shadows extracted. Current weight ${player.currentWeightKg.toFixed(1)} kilograms. ${bossStatus}`,
+    };
+  }
+
+  // 'profile'
+  return {
+    tone: summary.todayStatus === 'AT_RISK' ? 'warning' : 'normal',
+    text: `Hunter Profile Briefing. ${player.name}, Level ${player.level}, ${summary.hunterRank}-Rank Hunter. Current weight ${player.currentWeightKg.toFixed(1)} kilograms, BMI ${summary.bmi.toFixed(1)}, ${summary.weightLostKg.toFixed(1)} kilograms lost, ${summary.weightRemainingKg.toFixed(1)} kilograms remaining to your ${player.goalWeightKg.toFixed(1)} kilogram goal. Daily Quest is ${summary.checklist.coreCount} of ${summary.checklist.coreTotal} complete with a ${player.streak} day streak. ${summary.directive}`,
+  };
+}
+
 export function loadSystemState(): SystemState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -1433,6 +1542,10 @@ export function loadSystemState(): SystemState {
       notificationPrefs: {
         ...DEFAULT_NOTIFICATION_PREFS,
         ...(parsed.notificationPrefs ?? {}),
+      },
+      voiceSettings: {
+        ...DEFAULT_VOICE_SETTINGS,
+        ...(parsed.voiceSettings ?? {}),
       },
     };
     const today = getLocalDateKey();

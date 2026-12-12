@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { AlertTriangle, Bell, BellRing, Download, Plus, Trash2, X } from 'lucide-react';
-import type { NotificationPreferences, SystemAlarm } from '../game/types';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Bell, BellRing, Download, Plus, Trash2, Volume2, X } from 'lucide-react';
+import type { NotificationPreferences, SystemAlarm, VoicePresetId, VoiceSettings } from '../game/types';
 import { systemAudio } from '../utils/audioEngine';
 import {
   getDeviceNotificationPermission,
@@ -8,15 +8,18 @@ import {
   type DevicePermissionState,
   type NotificationCategory,
 } from '../utils/notificationEngine';
+import { ANIME_VOICE_PRESETS, CORE_OFFLINE_ANIME_LINES, getCachedClipCount, systemVoice } from '../utils/voiceEngine';
 import { SystemFrame } from './SystemFrame';
 
 interface SystemAlarmsModalProps {
   alarms: SystemAlarm[];
   notificationPrefs: NotificationPreferences;
+  voiceSettings: VoiceSettings;
   canInstallPWA: boolean;
   onInstallPWA: () => void;
   onUpdateAlarms: (alarms: SystemAlarm[]) => void;
   onUpdateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
+  onUpdateVoiceSettings: (patch: Partial<VoiceSettings>) => void;
   onSendTestNotification: () => void;
   onTriggerAlertPreview: (alarm: SystemAlarm) => void;
   onTriggerPenaltyDemo: () => void;
@@ -35,10 +38,12 @@ const CATEGORY_TOGGLES: { key: NotificationCategory; label: string; desc: string
 export const SystemAlarmsModal: React.FC<SystemAlarmsModalProps> = ({
   alarms,
   notificationPrefs,
+  voiceSettings,
   canInstallPWA,
   onInstallPWA,
   onUpdateAlarms,
   onUpdateNotificationPrefs,
+  onUpdateVoiceSettings,
   onSendTestNotification,
   onTriggerAlertPreview,
   onTriggerPenaltyDemo,
@@ -49,6 +54,46 @@ export const SystemAlarmsModal: React.FC<SystemAlarmsModalProps> = ({
   const [timeHHMM, setTimeHHMM] = useState('20:00');
   const [error, setError] = useState('');
   const [permission, setPermission] = useState<DevicePermissionState>(() => getDeviceNotificationPermission());
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => systemVoice.getAvailableVoices());
+  const [cachedClips, setCachedClips] = useState<number>(0);
+  const [cachingProgress, setCachingProgress] = useState<{ done: number; total: number } | null>(null);
+  const [cacheFeedback, setCacheFeedback] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(() => systemVoice.getLastError());
+
+  useEffect(() => {
+    setVoices(systemVoice.getAvailableVoices());
+    getCachedClipCount().then(setCachedClips).catch(() => {});
+    const unsubVoices = systemVoice.subscribeVoices(() => {
+      setVoices(systemVoice.getAvailableVoices());
+    });
+    const unsubState = systemVoice.subscribeState(() => {
+      setVoiceError(systemVoice.getLastError());
+      getCachedClipCount().then(setCachedClips).catch(() => {});
+    });
+    return () => {
+      unsubVoices();
+      unsubState();
+    };
+  }, []);
+
+  const handleDownloadOfflinePack = async () => {
+    if (cachingProgress) return;
+    setCacheFeedback(null);
+    setCachingProgress({ done: 0, total: CORE_OFFLINE_ANIME_LINES.length });
+    const res = await systemVoice.precacheOfflineAnimeVoices((done, total) => {
+      setCachingProgress({ done, total });
+    });
+    setCachingProgress(null);
+    const count = await getCachedClipCount();
+    setCachedClips(count);
+    if (res.failed > 0 && res.cached === 0) {
+      setCacheFeedback(res.error || 'Could not download studio voices while offline.');
+    } else if (res.failed > 0) {
+      setCacheFeedback(`Saved ${res.cached} studio clips offline (${res.failed} skipped).`);
+    } else {
+      setCacheFeedback(`All ${res.cached} human studio anime clips saved offline forever.`);
+    }
+  };
 
   const handleRequestPermission = async () => {
     systemAudio.playChime(1.18);
@@ -190,6 +235,225 @@ export const SystemAlarmsModal: React.FC<SystemAlarmsModalProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Natural Human Anime System Voice (Studio TTS + Permanent Offline Cache) */}
+            <div className="system-subpanel space-y-3 border-[var(--sys-primary)]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sys-primary-bright)]" />
+                  <div>
+                    <div className="font-display text-xs font-bold tracking-[0.16em] uppercase text-[var(--sys-primary-bright)]">
+                      [ SYSTEM VOICE ] — Human Anime Narrator
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--sys-text-muted)]">
+                      Natural studio human voice reads every System window, quest, status, reward, penalty, and [ ARISE ] aloud — automatically saved offline on your phone.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={voiceSettings.enabled}
+                  aria-label="Toggle System Voice announcements"
+                  onClick={() => {
+                    const nextEnabled = !voiceSettings.enabled;
+                    onUpdateVoiceSettings({ enabled: nextEnabled });
+                    if (nextEnabled) {
+                      systemVoice.speak('Notification. System voice activated.', { force: true });
+                    } else {
+                      systemVoice.stop();
+                    }
+                  }}
+                  className={`font-display min-h-[40px] min-w-[74px] shrink-0 border px-3 text-xs font-bold uppercase ${
+                    voiceSettings.enabled
+                      ? 'border-[var(--sys-primary-bright)] bg-[var(--sys-primary-soft)] text-[var(--sys-primary-bright)]'
+                      : 'border-[var(--sys-border-inner)] bg-black/60 text-[var(--sys-text-muted)]'
+                  }`}
+                >
+                  {voiceSettings.enabled ? 'VOICE ON' : 'VOICE OFF'}
+                </button>
+              </div>
+
+              {/* Auto-Narrate Windows Toggle */}
+              <div className="flex items-center justify-between gap-3 border border-[var(--sys-border-inner)] bg-black/75 px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-display text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--sys-text)]">
+                    Auto-Narrate Important Windows
+                  </div>
+                  <div className="text-[11px] text-[var(--sys-text-muted)]">
+                    Speaks Quest, Status, Shop, Shadow Army, Profile, Rewards & Penalty info aloud when opened.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={voiceSettings.autoNarrateScreens}
+                  aria-label="Toggle auto-narrate System windows"
+                  onClick={() => {
+                    systemAudio.playChime(1.08);
+                    onUpdateVoiceSettings({ autoNarrateScreens: !voiceSettings.autoNarrateScreens });
+                  }}
+                  className={`font-display min-h-[38px] min-w-[56px] shrink-0 border px-2.5 text-[11px] font-bold uppercase ${
+                    voiceSettings.autoNarrateScreens
+                      ? 'border-[var(--sys-primary-bright)] bg-[var(--sys-primary-soft)] text-[var(--sys-primary-bright)]'
+                      : 'border-[var(--sys-border-inner)] bg-black/60 text-[var(--sys-text-muted)]'
+                  }`}
+                >
+                  {voiceSettings.autoNarrateScreens ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              {/* 3 Natural Human Anime Voice Presets */}
+              <div className="grid gap-2 sm:grid-cols-3">
+                {(Object.keys(ANIME_VOICE_PRESETS) as VoicePresetId[]).map((presetId) => {
+                  const preset = ANIME_VOICE_PRESETS[presetId];
+                  const selected = voiceSettings.preset === presetId;
+                  return (
+                    <button
+                      key={presetId}
+                      type="button"
+                      onClick={() => {
+                        onUpdateVoiceSettings({ preset: presetId });
+                        systemVoice.configure({ ...voiceSettings, preset: presetId }, true);
+                        systemVoice.speak(`Notification. ${preset.label} voice profile calibrated.`, { force: true });
+                      }}
+                      className={`border p-2.5 text-left transition ${
+                        selected
+                          ? 'border-[var(--sys-primary-bright)] bg-[var(--sys-primary-faint)]'
+                          : 'border-[var(--sys-border-inner)] bg-black/70 hover:border-[var(--sys-primary)]'
+                      }`}
+                    >
+                      <div className="font-display text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--sys-primary-bright)]">
+                        {preset.label}
+                      </div>
+                      <div className="mt-0.5 text-[10px] leading-snug text-[var(--sys-text-muted)]">
+                        {preset.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Permanent Offline Human Voice Pack Downloader */}
+              <div className="border border-[var(--sys-border-inner)] bg-black/75 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div>
+                    <div className="font-display text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)]">
+                      Offline Studio Voice Cache ({cachedClips} clips saved)
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[var(--sys-text-muted)]">
+                      Download all {CORE_OFFLINE_ANIME_LINES.length} iconic human anime lines once on Wi-Fi so your offline phone plays studio voices forever.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={Boolean(cachingProgress)}
+                    onClick={handleDownloadOfflinePack}
+                    className="font-display inline-flex min-h-[40px] shrink-0 items-center gap-1.5 border border-[var(--sys-primary)] bg-[var(--sys-primary-soft)] px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--sys-primary-bright)] hover:bg-[var(--sys-primary)]/35 disabled:opacity-60"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {cachingProgress
+                        ? `Caching ${cachingProgress.done}/${cachingProgress.total}...`
+                        : 'Download Offline Voice Pack'}
+                    </span>
+                  </button>
+                </div>
+                {cachingProgress && (
+                  <div className="mt-2 h-1.5 w-full bg-black">
+                    <div
+                      className="h-full bg-[var(--sys-primary-bright)] transition-all duration-200"
+                      style={{
+                        width: `${Math.round((cachingProgress.done / Math.max(1, cachingProgress.total)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                )}
+                {cacheFeedback && (
+                  <p className="mt-2 text-[11px] text-[var(--sys-primary-bright)]">{cacheFeedback}</p>
+                )}
+              </div>
+
+              {voiceError && (
+                <div
+                  role="alert"
+                  className="border border-[#ff334b]/60 bg-[#ff334b]/10 px-3 py-2 text-xs text-[#ff9aa6]"
+                >
+                  Studio TTS Notice: {voiceError}
+                </div>
+              )}
+
+              {/* Offline Fallback Device Voice Selector */}
+              <label className="block text-xs">
+                <span className="font-display block text-[10px] font-bold tracking-[0.16em] uppercase text-[var(--sys-text-muted)]">
+                  Offline Fallback Voice — Used Only When Offline & Uncached ({voices.length > 0 ? `${voices.length} detected` : 'System default'})
+                </span>
+                <select
+                  aria-label="Select installed offline fallback voice"
+                  value={voiceSettings.voiceURI}
+                  onChange={(e) => {
+                    const nextURI = e.target.value;
+                    onUpdateVoiceSettings({ voiceURI: nextURI });
+                    systemVoice.configure({ ...voiceSettings, voiceURI: nextURI }, true);
+                  }}
+                  className="mt-1 min-h-[42px] w-full border border-[var(--sys-border-inner)] bg-black px-3 py-2 text-xs text-[var(--sys-text)] focus:border-[var(--sys-primary)] focus:outline-none"
+                >
+                  <option value="">Auto — Best Natural Human Match</option>
+                  {voices.map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name} ({v.lang}){v.localService ? ' · Offline' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* Iconic Anime Line Preview Buttons */}
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    systemVoice.speak(
+                      'Notification. You have acquired the qualifications to be a Player. Will you accept?',
+                      { force: true }
+                    )
+                  }
+                  className="font-display min-h-[38px] border border-[var(--sys-border-inner)] bg-black/80 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] hover:border-[var(--sys-primary)]"
+                >
+                  Test: Awakening
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    systemVoice.speak(
+                      'Notification. You have leveled up. Your ability points have increased.',
+                      { force: true }
+                    )
+                  }
+                  className="font-display min-h-[38px] border border-[var(--sys-border-inner)] bg-black/80 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] hover:border-[var(--sys-primary)]"
+                >
+                  Test: Level Up
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    systemVoice.speak(
+                      'Warning. You have failed to complete the daily quest. You have been transported to the Penalty Zone.',
+                      { tone: 'warning', force: true }
+                    )
+                  }
+                  className="font-display min-h-[38px] border border-[#ff334b]/60 bg-black/80 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#ff8a98] hover:border-[#ff334b]"
+                >
+                  Test: Penalty
+                </button>
+                <button
+                  type="button"
+                  onClick={() => systemVoice.speakArise('Igris', false, true)}
+                  className="font-display min-h-[38px] border border-purple-400/60 bg-purple-950/30 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-purple-200 hover:border-purple-300"
+                >
+                  Test: Arise
+                </button>
               </div>
             </div>
 

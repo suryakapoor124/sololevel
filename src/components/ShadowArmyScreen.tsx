@@ -11,6 +11,7 @@ interface ShadowArmyScreenProps {
   onLogWeight: (weightKg: number) => { newlyDefeatedBosses: ShadowBoss[]; error?: string };
   onExtractShadow: (bossId: string) => { boss?: ShadowBoss; error?: string };
   onSetThemeMode: (mode: UIThemeMode) => void;
+  onReadAloud?: () => void;
 }
 
 export const ShadowArmyScreen: React.FC<ShadowArmyScreenProps> = ({
@@ -18,6 +19,7 @@ export const ShadowArmyScreen: React.FC<ShadowArmyScreenProps> = ({
   onLogWeight,
   onExtractShadow,
   onSetThemeMode,
+  onReadAloud,
 }) => {
   const [weightInput, setWeightInput] = useState(String(state.player.currentWeightKg));
   const [weightError, setWeightError] = useState('');
@@ -67,6 +69,8 @@ export const ShadowArmyScreen: React.FC<ShadowArmyScreenProps> = ({
         header="[ SHADOW ARMY ]"
         subtitle="Every 2 kg lost defeats a Dungeon Boss and unlocks a Shadow Soldier extraction"
         stackHeaderOnMobile
+        onReadAloud={onReadAloud}
+        readAloudLabel="Read Shadow Army aloud"
         headerRight={
           <div className="text-left sm:text-right">
             <div className="font-display text-[10px] tracking-[0.2em] uppercase text-[var(--sys-text-muted)]">

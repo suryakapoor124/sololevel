@@ -4,11 +4,12 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Bell, Flame, ShieldCheck, ShoppingBag, Skull, UserCircle2, Volume2, VolumeX, ClipboardList, X } from 'lucide-react';
+import { Activity, Bell, Flame, ShieldCheck, ShoppingBag, Skull, Square, UserCircle2, Volume2, VolumeX, ClipboardList, X } from 'lucide-react';
 import type { ActiveTab, GateRankId, NotificationPreferences, PenaltyState, StatKey, SystemAlarm, SystemState, UIThemeMode } from './game/types';
 import {
   activateRecoveryRation,
   allocateAbilityPoint,
+  buildScreenNarration,
   claimMinimumSurvival,
   claimQuestCompleteRewards,
   createInitialState,
@@ -42,6 +43,7 @@ import {
 } from './game/systemEngine';
 import { systemAudio } from './utils/audioEngine';
 import { sendDeviceNotification, type NotificationCategory } from './utils/notificationEngine';
+import { systemVoice } from './utils/voiceEngine';
 import { DailyQuestScreen } from './components/DailyQuestScreen';
 import { GateRankBadge, SystemExclamationEmblem } from './components/GateRankBadge';
 import { GateRankModal } from './components/GateRankModal';
@@ -92,16 +94,33 @@ export default function App() {
   const [activeAlarmOverlay, setActiveAlarmOverlay] = useState<SystemAlarm | null>(null);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [deferredInstall, setDeferredInstall] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isVoiceSpeaking, setIsVoiceSpeaking] = useState<boolean>(() => systemVoice.isSpeaking());
 
   const prefsRef = useRef<NotificationPreferences>(state.notificationPrefs);
   prefsRef.current = state.notificationPrefs;
+
+  const stateRef = useRef<SystemState>(state);
+  stateRef.current = state;
+
+  const secondsRef = useRef<number>(secondsToMidnight);
+  secondsRef.current = secondsToMidnight;
+
+  const prevTabRef = useRef<ActiveTab>(activeTab);
+
+  const speakScreen = useCallback((tab: ActiveTab, force = false) => {
+    const narration = buildScreenNarration(tab, stateRef.current, secondsRef.current);
+    systemVoice.speak(narration.text, {
+      tone: narration.tone,
+      force,
+    });
+  }, []);
 
   const notifyEvent = useCallback(
     (
       category: NotificationCategory | 'always',
       title: string,
       message: string,
-      opts?: { danger?: boolean; forceDevice?: boolean }
+      opts?: { danger?: boolean; forceDevice?: boolean; voiceText?: string; skipVoice?: boolean }
     ) => {
       const prefs = prefsRef.current;
       if (category !== 'always' && !prefs[category]) return;
@@ -111,6 +130,14 @@ export default function App() {
       window.setTimeout(() => {
         setNotifications((prev) => prev.filter((n) => n.id !== id));
       }, 4800);
+
+      if (!opts?.skipVoice) {
+        const spoken = opts?.voiceText ?? `${opts?.danger ? 'Warning.' : 'Notification.'} ${title}. ${message}`;
+        systemVoice.speak(spoken, {
+          tone: opts?.danger ? 'warning' : 'normal',
+          withAura: true,
+        });
+      }
 
       if (prefs.deviceEnabled || opts?.forceDevice) {
         sendDeviceNotification(`[ ! ] ${title}`, message, {
@@ -122,11 +149,36 @@ export default function App() {
     []
   );
 
-  // Sync audio preference & persist state offline in localStorage
+  // Sync audio & anime voice preferences and persist state offline in localStorage
   useEffect(() => {
     systemAudio.setEnabled(state.player.soundEnabled);
+    systemVoice.configure(state.voiceSettings, state.player.soundEnabled);
     saveSystemState(state);
   }, [state]);
+
+  // Track active speech state for instant top-bar Stop Voice control
+  useEffect(() => {
+    return systemVoice.subscribeState(() => {
+      setIsVoiceSpeaking(systemVoice.isSpeaking());
+    });
+  }, []);
+
+  // Auto-narrate important info aloud when user switches System windows
+  useEffect(() => {
+    if (prevTabRef.current === activeTab) return;
+    prevTabRef.current = activeTab;
+    const curr = stateRef.current;
+    if (
+      !curr.player.awakened ||
+      curr.penalty.active ||
+      !curr.player.soundEnabled ||
+      !curr.voiceSettings.enabled ||
+      !curr.voiceSettings.autoNarrateScreens
+    ) {
+      return;
+    }
+    speakScreen(activeTab, false);
+  }, [activeTab, speakScreen]);
 
   // Listen for PWA installability on offline smartphone browsers
   useEffect(() => {
@@ -210,6 +262,11 @@ export default function App() {
       },
       weightHistory: [{ id: 'w-start', dateKey: getLocalDateKey(), weightKg: cfg.startWeightKg }],
     }));
+    const rankCfg = GATE_RANKS[cfg.rank];
+    systemVoice.speak(
+      `Welcome, ${cfg.name}. Calibration complete at ${cfg.startWeightKg.toFixed(1)} kilograms, targeting ${cfg.goalWeightKg.toFixed(1)} kilograms. Your ${cfg.rank}-Rank Daily Quest, ${rankCfg.name}, is now active.`,
+      { tone: 'normal' }
+    );
   };
 
   const handleUpdateProgress = useCallback(
@@ -246,7 +303,9 @@ export default function App() {
         }
         if (!prev.pendingQuestCompleteModal && next.pendingQuestCompleteModal) {
           systemAudio.playLevelUp();
-          notifyEvent('levelUps', 'QUEST COMPLETE', 'Daily Quest cleared! Open your 3 rewards & [ RANDOM BOX ].');
+          notifyEvent('levelUps', 'QUEST COMPLETE', 'Daily Quest cleared! Open your 3 rewards & [ RANDOM BOX ].', {
+            skipVoice: true,
+          });
         }
         return next;
       });
@@ -349,6 +408,7 @@ export default function App() {
         <PenaltyQuestScreen
           penalty={state.penalty}
           immunityPotions={state.player.inventory.immunityPotions}
+          autoNarrate={state.player.soundEnabled && state.voiceSettings.enabled && state.voiceSettings.autoNarrateScreens}
           onUpdatePenalty={(patch: Partial<PenaltyState>) =>
             setState((prev) => ({
               ...prev,
@@ -387,7 +447,7 @@ export default function App() {
 
       {/* Top Navigation Bar (Compact 48px mobile / 56px desktop — keeps sticky <= 13% mobile height) */}
       <header className="sticky top-0 z-30 h-12 border-b border-[var(--sys-border-inner)] bg-black/95 md:h-14">
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4">
           {/* Zone 1: Single-line Brand Title */}
           <button
             type="button"
@@ -395,7 +455,7 @@ export default function App() {
               systemAudio.playChime(1.0);
               setActiveTab('quest');
             }}
-            className="font-display shrink-0 whitespace-nowrap text-base font-bold tracking-[0.26em] uppercase text-[var(--sys-primary-bright)] system-text-glow md:text-lg"
+            className="font-display shrink-0 whitespace-nowrap text-sm font-bold tracking-[0.16em] uppercase text-[var(--sys-primary-bright)] system-text-glow sm:text-base sm:tracking-[0.26em] md:text-lg"
           >
             THE SYSTEM
           </button>
@@ -431,7 +491,18 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Single Compact Action Controls */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {isVoiceSpeaking && (
+              <button
+                type="button"
+                aria-label="Stop System voice narration"
+                onClick={() => systemVoice.stop()}
+                className="font-display inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap border border-[var(--sys-primary-bright)] bg-[var(--sys-primary-soft)] px-2 py-1 text-[10px] font-bold tracking-[0.12em] uppercase text-[var(--sys-primary-bright)] transition hover:bg-[var(--sys-primary)]/35 sm:min-h-[40px] sm:gap-1.5 sm:px-2.5 sm:text-[11px]"
+              >
+                <Square className="h-2.5 w-2.5 fill-current sm:h-3 sm:w-3" />
+                <span>Stop</span>
+              </button>
+            )}
             <button
               type="button"
               aria-label={state.player.soundEnabled ? 'Mute System audio' : 'Enable System audio'}
@@ -441,20 +512,21 @@ export default function App() {
                   player: { ...prev.player, soundEnabled: !prev.player.soundEnabled },
                 }))
               }
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center border border-[var(--sys-border-inner)] bg-black/70 text-[var(--sys-text-muted)] transition hover:border-[var(--sys-primary)] hover:text-[var(--sys-primary-bright)]"
+              className="flex min-h-[36px] min-w-[36px] items-center justify-center border border-[var(--sys-border-inner)] bg-black/70 text-[var(--sys-text-muted)] transition hover:border-[var(--sys-primary)] hover:text-[var(--sys-primary-bright)] sm:min-h-[40px] sm:min-w-[40px]"
             >
               {state.player.soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
             <button
               type="button"
+              aria-label="System Alerts and Voice settings"
               onClick={() => {
                 systemAudio.playChime(1.1);
                 setShowAlarmsModal(true);
               }}
-              className="font-display inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--sys-primary)] bg-[var(--sys-primary-faint)] px-3 py-1.5 text-xs font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] transition hover:bg-[var(--sys-primary-soft)]"
+              className="font-display inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1 whitespace-nowrap border border-[var(--sys-primary)] bg-[var(--sys-primary-faint)] px-2.5 py-1 text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--sys-primary-bright)] transition hover:bg-[var(--sys-primary-soft)] sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:text-xs sm:tracking-[0.14em]"
             >
               <Bell className="h-3.5 w-3.5" />
-              <span>Alerts</span>
+              <span className={isVoiceSpeaking ? 'hidden sm:inline' : ''}>Alerts</span>
             </button>
           </div>
         </div>
@@ -515,6 +587,7 @@ export default function App() {
               onOpenStatusTab={() => setActiveTab('status')}
               onClaimMinimumSurvival={handleClaimMinimumSurvival}
               onOpenQuestComplete={() => setState((prev) => ({ ...prev, pendingQuestCompleteModal: true }))}
+              onReadAloud={() => speakScreen('quest', true)}
             />
           )}
 
@@ -570,6 +643,7 @@ export default function App() {
               onSelectTitle={(title) =>
                 setState((prev) => ({ ...prev, player: { ...prev.player, activeTitle: title } }))
               }
+              onReadAloud={() => speakScreen('status', true)}
             />
           )}
 
@@ -611,6 +685,7 @@ export default function App() {
                 });
                 return outcome;
               }}
+              onReadAloud={() => speakScreen('shop', true)}
             />
           )}
 
@@ -635,12 +710,14 @@ export default function App() {
                 const res = extractShadowBoss(state, bossId);
                 if (!res.error && res.boss) {
                   setState(res.state);
+                  systemVoice.speakArise(res.boss.soldierName, Boolean(res.boss.unlocksMonarchTheme));
                   notifyEvent(
                     'shadowBosses',
                     'SHADOW EXTRACTED',
                     res.boss.unlocksMonarchTheme
                       ? `${res.boss.soldierName} joined your Shadow Army! Shadow Monarch Purple UI unlocked.`
-                      : `${res.boss.soldierName} joined your Shadow Army (+300 Gold, +3 AP).`
+                      : `${res.boss.soldierName} joined your Shadow Army (+300 Gold, +3 AP).`,
+                    { skipVoice: true }
                   );
                 }
                 return { boss: res.boss, error: res.error };
@@ -648,6 +725,7 @@ export default function App() {
               onSetThemeMode={(mode: UIThemeMode) =>
                 setState((prev) => ({ ...prev, player: { ...prev.player, themeMode: mode } }))
               }
+              onReadAloud={() => speakScreen('shadow', true)}
             />
           )}
 
@@ -680,6 +758,7 @@ export default function App() {
                 }
                 return { newlyDefeatedBosses: res.newlyDefeatedBosses, error: res.error };
               }}
+              onReadAloud={() => speakScreen('profile', true)}
             />
           )}
         </div>
@@ -869,6 +948,7 @@ export default function App() {
       {showGateModal && (
         <GateRankModal
           player={state.player}
+          autoNarrate={state.player.soundEnabled && state.voiceSettings.enabled && state.voiceSettings.autoNarrateScreens}
           onSelect={handleSelectRank}
           onClose={() => setShowGateModal(false)}
         />
@@ -878,7 +958,19 @@ export default function App() {
       {state.pendingQuestCompleteModal && (
         <QuestCompleteModal
           state={state}
-          onOpenRandomBox={() => setState((prev) => openDailyRandomBox(prev))}
+          autoNarrate={state.player.soundEnabled && state.voiceSettings.enabled && state.voiceSettings.autoNarrateScreens}
+          onOpenRandomBox={() =>
+            setState((prev) => {
+              const next = openDailyRandomBox(prev);
+              if (next.daily.randomBoxReward) {
+                systemVoice.speak(
+                  `Notification. Random Box opened. You acquired ${next.daily.randomBoxReward.name}. ${next.daily.randomBoxReward.description}`,
+                  { tone: 'normal' }
+                );
+              }
+              return next;
+            })
+          }
           onClaimRewards={handleClaimQuestRewards}
           onClose={() => setState((prev) => ({ ...prev, pendingQuestCompleteModal: false }))}
         />
@@ -912,6 +1004,7 @@ export default function App() {
         <SystemAlarmsModal
           alarms={state.alarms}
           notificationPrefs={state.notificationPrefs}
+          voiceSettings={state.voiceSettings}
           canInstallPWA={Boolean(deferredInstall)}
           onInstallPWA={handleInstallPWA}
           onUpdateAlarms={(alarms) => setState((prev) => ({ ...prev, alarms }))}
@@ -919,6 +1012,12 @@ export default function App() {
             setState((prev) => ({
               ...prev,
               notificationPrefs: { ...prev.notificationPrefs, ...patch },
+            }))
+          }
+          onUpdateVoiceSettings={(patch) =>
+            setState((prev) => ({
+              ...prev,
+              voiceSettings: { ...prev.voiceSettings, ...patch },
             }))
           }
           onSendTestNotification={() => {

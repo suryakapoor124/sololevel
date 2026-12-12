@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { Volume2 } from 'lucide-react';
 import type { GateRankId } from '../game/types';
 import { GATE_RANKS } from '../game/systemEngine';
 import { systemAudio } from '../utils/audioEngine';
+import { systemVoice } from '../utils/voiceEngine';
 import { GateRankBadge } from './GateRankBadge';
 import { SystemFrame } from './SystemFrame';
 
@@ -40,12 +42,17 @@ export const OnboardingAwakening: React.FC<OnboardingAwakeningProps> = ({ onComp
 
   const handleAccept = () => {
     systemAudio.playChime(1.15);
+    systemVoice.speak('Player qualification accepted. Calibrating your System profile.', { withAura: false });
     setPhase('calibrate');
   };
 
   const handleDecline = () => {
     setCountdown(3);
     setPhase('decline_warning');
+    systemVoice.speak(
+      'Warning. Declining will leave your current state unchanged forever. Force-accepting in three, two, one.',
+      { tone: 'warning', withAura: false }
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -96,6 +103,22 @@ export const OnboardingAwakening: React.FC<OnboardingAwakeningProps> = ({ onComp
               <p className="mx-auto max-w-md text-sm text-[var(--sys-text-muted)]">
                 100% offline console mode. Calibrated for zero-friction consistency, exam stress, and steady weight loss.
               </p>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    systemVoice.speak(
+                      'Notification. You have acquired the qualifications to be a Player. Will you accept?',
+                      { force: true }
+                    )
+                  }
+                  className="font-display inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--sys-border-inner)] bg-black/75 px-3.5 py-1.5 text-[11px] font-bold tracking-[0.16em] uppercase text-[var(--sys-primary-bright)] hover:border-[var(--sys-primary)]"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>Play System Voice</span>
+                </button>
+              </div>
 
               <div className="grid grid-cols-2 gap-4 pt-2">
                 <button

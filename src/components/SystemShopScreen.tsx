@@ -10,6 +10,7 @@ interface SystemShopScreenProps {
   onUpsertItem: (payload: { id?: string; name: string; description: string; cost: number }) => { error?: string };
   onDeleteItem: (itemId: string) => void;
   onActivateRecoveryRation: () => { error?: string };
+  onReadAloud?: () => void;
 }
 
 export const SystemShopScreen: React.FC<SystemShopScreenProps> = ({
@@ -18,6 +19,7 @@ export const SystemShopScreen: React.FC<SystemShopScreenProps> = ({
   onUpsertItem,
   onDeleteItem,
   onActivateRecoveryRation,
+  onReadAloud,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -78,6 +80,8 @@ export const SystemShopScreen: React.FC<SystemShopScreenProps> = ({
     <SystemFrame
       header="[ SYSTEM SHOP ]"
       subtitle="Exchange earned Gold for real-life guilt-free rewards & survival consumables"
+      onReadAloud={onReadAloud}
+      readAloudLabel="Read System Shop aloud"
       headerRight={
         <div className="flex items-center gap-2 border border-amber-400/50 bg-amber-500/10 px-3.5 py-2">
           <Coins className="h-4 w-4 text-amber-300" />

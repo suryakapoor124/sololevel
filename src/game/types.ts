@@ -163,6 +163,15 @@ export interface NotificationPreferences {
   penaltyAlerts: boolean;
 }
 
+export type VoicePresetId = 'anime_system' | 'architect_cold' | 'shadow_monarch';
+
+export interface VoiceSettings {
+  enabled: boolean;
+  autoNarrateScreens: boolean;
+  preset: VoicePresetId;
+  voiceURI: string;
+}
+
 export interface SystemState {
   player: PlayerProfile;
   daily: DailyQuestState;
@@ -172,5 +181,6 @@ export interface SystemState {
   weightHistory: WeightLogEntry[];
   alarms: SystemAlarm[];
   notificationPrefs: NotificationPreferences;
+  voiceSettings: VoiceSettings;
   pendingQuestCompleteModal: boolean;
 }

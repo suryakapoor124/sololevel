@@ -1,4 +1,5 @@
 import React from 'react';
+import { Volume2 } from 'lucide-react';
 import { SystemExclamationEmblem } from './GateRankBadge';
 
 interface SystemFrameProps {
@@ -10,6 +11,8 @@ interface SystemFrameProps {
   className?: string;
   headerRight?: React.ReactNode;
   stackHeaderOnMobile?: boolean;
+  onReadAloud?: () => void;
+  readAloudLabel?: string;
   children: React.ReactNode;
 }
 
@@ -22,6 +25,8 @@ export const SystemFrame: React.FC<SystemFrameProps> = ({
   className = '',
   headerRight,
   stackHeaderOnMobile = false,
+  onReadAloud,
+  readAloudLabel,
   children,
 }) => {
   const bracketColor = danger ? 'border-[#ff334b]' : 'border-[var(--sys-primary-bright)]';
@@ -86,8 +91,27 @@ export const SystemFrame: React.FC<SystemFrameProps> = ({
                 )}
               </div>
             </div>
-            {headerRight && (
-              <div className={stackHeaderOnMobile ? 'shrink-0 self-start sm:self-auto' : 'shrink-0'}>
+            {(headerRight || onReadAloud) && (
+              <div
+                className={`flex shrink-0 items-center gap-2 ${
+                  stackHeaderOnMobile ? 'self-start sm:self-auto' : ''
+                }`}
+              >
+                {onReadAloud && (
+                  <button
+                    type="button"
+                    aria-label={readAloudLabel || `Read ${header} aloud`}
+                    title="Read aloud in anime System voice"
+                    onClick={onReadAloud}
+                    className={`flex min-h-[40px] min-w-[40px] items-center justify-center border bg-black/75 transition ${
+                      danger
+                        ? 'border-[#ff334b]/60 text-[#ff8a98] hover:border-[#ff334b] hover:bg-[#ff334b]/15'
+                        : 'border-[var(--sys-border-inner)] text-[var(--sys-primary-bright)] hover:border-[var(--sys-primary)] hover:bg-[var(--sys-primary-faint)]'
+                    }`}
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
+                )}
                 {headerRight}
               </div>
             )}

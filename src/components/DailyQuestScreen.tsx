@@ -31,6 +31,7 @@ interface DailyQuestScreenProps {
   onOpenStatusTab: () => void;
   onClaimMinimumSurvival: () => void;
   onOpenQuestComplete: () => void;
+  onReadAloud?: () => void;
 }
 
 export const DailyQuestScreen: React.FC<DailyQuestScreenProps> = ({
@@ -43,6 +44,7 @@ export const DailyQuestScreen: React.FC<DailyQuestScreenProps> = ({
   onOpenStatusTab,
   onClaimMinimumSurvival,
   onOpenQuestComplete,
+  onReadAloud,
 }) => {
   const rankCfg = GATE_RANKS[state.player.activeGateRank];
   const check = evaluateDailyChecklist(state.daily, state.player.activeGateRank);
@@ -76,6 +78,8 @@ export const DailyQuestScreen: React.FC<DailyQuestScreenProps> = ({
       header="[ ! ] QUEST INFO"
       subtitle="Daily Quest: Preparing to Become Strong"
       stackHeaderOnMobile
+      onReadAloud={onReadAloud}
+      readAloudLabel="Read Daily Quest aloud"
       headerRight={
         <div className="text-left sm:text-right">
           <div className="font-display text-[10px] tracking-[0.2em] uppercase text-[var(--sys-text-muted)]">

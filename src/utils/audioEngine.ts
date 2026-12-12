@@ -166,6 +166,22 @@ class SystemAudioEngine {
     });
     this.vibrate([100, 50, 180, 60, 90]);
   }
+
+  /**
+   * Clean anime HUD intro cue played right before the human System voice speaks
+   * (no continuous hum over speech so the human vocal stays studio-clear).
+   */
+  public playSystemVoiceAura(mode: 'normal' | 'warning' | 'arise') {
+    if (mode === 'arise') {
+      this.playAriseEcho();
+      return;
+    }
+    if (mode === 'warning') {
+      this.playWarningPulse();
+      return;
+    }
+    this.playChime(1.12);
+  }
 }
 
 export const systemAudio = new SystemAudioEngine();

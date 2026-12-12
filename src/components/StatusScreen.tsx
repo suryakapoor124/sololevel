@@ -20,6 +20,7 @@ interface StatusScreenProps {
   onActivateRecoveryRation: () => void;
   onLogSleep: (hours: number) => void;
   onSelectTitle: (title: string) => void;
+  onReadAloud?: () => void;
 }
 
 const STAT_META: Record<StatKey, { label: string; source: string }> = {
@@ -38,6 +39,7 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({
   onActivateRecoveryRation,
   onLogSleep,
   onSelectTitle,
+  onReadAloud,
 }) => {
   const [mealLabel, setMealLabel] = useState('');
   const [mealCalories, setMealCalories] = useState('');
@@ -81,6 +83,8 @@ export const StatusScreen: React.FC<StatusScreenProps> = ({
     <SystemFrame
       header="[ STATUS ]"
       subtitle="Player Character Sheet & Biological Recovery"
+      onReadAloud={onReadAloud}
+      readAloudLabel="Read Status window aloud"
       headerRight={
         <div className="flex items-center gap-3">
           <div className="text-right">

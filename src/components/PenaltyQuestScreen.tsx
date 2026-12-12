@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Play, Shield, Square } from 'lucide-react';
 import type { PenaltyState } from '../game/types';
 import { formatCountdownHHMMSS } from '../game/systemEngine';
 import { systemAudio } from '../utils/audioEngine';
+import { systemVoice } from '../utils/voiceEngine';
 import { SystemFrame } from './SystemFrame';
 
 interface PenaltyQuestScreenProps {
   penalty: PenaltyState;
   immunityPotions: number;
+  autoNarrate?: boolean;
   onUpdatePenalty: (patch: Partial<PenaltyState>) => void;
   onEscapePenalty: (usedPotion?: boolean) => void;
 }
@@ -15,13 +17,31 @@ interface PenaltyQuestScreenProps {
 export const PenaltyQuestScreen: React.FC<PenaltyQuestScreenProps> = ({
   penalty,
   immunityPotions,
+  autoNarrate = false,
   onUpdatePenalty,
   onEscapePenalty,
 }) => {
   const [running, setRunning] = useState(false);
 
+  const readPenaltyAloud = useCallback(
+    (force = true) => {
+      const doneCount =
+        (penalty.marchCompleted ? 1 : 0) +
+        (penalty.wallSitCompleted ? 1 : 0) +
+        (penalty.squatsCompleted ? 1 : 0);
+      const minsLeft = Math.ceil(penalty.remainingSeconds / 60);
+      const script = `Warning. Penalty Quest, Survive. ${penalty.reason || 'You have failed to complete the daily quest.'} All normal System windows are locked. Complete the ${minsLeft} minute survival timer, or finish all 3 emergency drills. ${doneCount} of 3 drills complete.`;
+      systemVoice.speak(script, { tone: 'warning', force });
+    },
+    [penalty.marchCompleted, penalty.wallSitCompleted, penalty.squatsCompleted, penalty.remainingSeconds, penalty.reason]
+  );
+
   useEffect(() => {
     systemAudio.playWarningPulse();
+    if (autoNarrate) {
+      readPenaltyAloud(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -48,6 +68,8 @@ export const PenaltyQuestScreen: React.FC<PenaltyQuestScreenProps> = ({
           header="[ PENALTY QUEST: SURVIVE ]"
           subtitle="All normal System windows are locked until survival protocol is cleared"
           danger
+          onReadAloud={() => readPenaltyAloud(true)}
+          readAloudLabel="Read Penalty Quest warning aloud"
           className="penalty-glitch"
         >
           <div className="space-y-5">

@@ -15,11 +15,13 @@ import {
   Skull,
   Sparkles,
   TrendingDown,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { ActiveTab, ShadowBoss, StatKey, SystemState } from '../game/types';
 import { formatCountdownHHMMSS, getHunterProfileSummary } from '../game/systemEngine';
 import { systemAudio } from '../utils/audioEngine';
+import { systemVoice } from '../utils/voiceEngine';
 import { GateRankBadge } from './GateRankBadge';
 import { SystemFrame } from './SystemFrame';
 
@@ -36,6 +38,7 @@ interface ProfileScreenProps {
     calorieLimit?: number;
   }) => { error?: string };
   onLogWeight: (weightKg: number) => { newlyDefeatedBosses: ShadowBoss[]; error?: string };
+  onReadAloud?: () => void;
 }
 
 const STAT_META: { key: StatKey; label: string; hint: string }[] = [
@@ -53,6 +56,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenAlarmsModal,
   onUpdateProfile,
   onLogWeight,
+  onReadAloud,
 }) => {
   const { player, daily, weightHistory, purchases, alarms } = state;
   const summary = useMemo(() => getHunterProfileSummary(state), [state]);
@@ -134,14 +138,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         subtitle="Complete Situation Assessment & Progression Dossier"
         stackHeaderOnMobile
         headerRight={
-          <button
-            type="button"
-            onClick={() => (editing ? setEditing(false) : openEditor())}
-            className="font-display inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--sys-primary)] bg-[var(--sys-primary-faint)] px-3 py-1.5 text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] transition hover:bg-[var(--sys-primary-soft)]"
-          >
-            {editing ? <X className="h-3.5 w-3.5" /> : <Edit3 className="h-3.5 w-3.5" />}
-            <span>{editing ? 'Close' : 'Edit Profile'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (onReadAloud) {
+                  onReadAloud();
+                  return;
+                }
+                const briefing = `Hunter Profile Briefing. ${player.name}, Level ${player.level}, ${summary.hunterRank}-Rank Hunter. Current weight ${player.currentWeightKg.toFixed(1)} kilograms, ${summary.weightLostKg.toFixed(1)} kilograms lost, ${summary.weightRemainingKg.toFixed(1)} kilograms remaining to goal. Today's Daily Quest: ${summary.checklist.coreCount} of ${summary.checklist.coreTotal} objectives complete. ${summary.directive}`;
+                systemVoice.speak(briefing, {
+                  tone: summary.todayStatus === 'AT_RISK' ? 'warning' : 'normal',
+                  force: true,
+                });
+              }}
+              className="font-display inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--sys-border-inner)] bg-black/80 px-3 py-1.5 text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] transition hover:border-[var(--sys-primary)]"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>Voice Briefing</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => (editing ? setEditing(false) : openEditor())}
+              className="font-display inline-flex min-h-[38px] items-center gap-1.5 border border-[var(--sys-primary)] bg-[var(--sys-primary-faint)] px-3 py-1.5 text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--sys-primary-bright)] transition hover:bg-[var(--sys-primary-soft)]"
+            >
+              {editing ? <X className="h-3.5 w-3.5" /> : <Edit3 className="h-3.5 w-3.5" />}
+              <span>{editing ? 'Close' : 'Edit Profile'}</span>
+            </button>
+          </div>
         }
       >
         {/* Identity Header */}
