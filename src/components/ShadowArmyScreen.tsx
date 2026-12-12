@@ -66,8 +66,9 @@ export const ShadowArmyScreen: React.FC<ShadowArmyScreenProps> = ({
       <SystemFrame
         header="[ SHADOW ARMY ]"
         subtitle="Every 2 kg lost defeats a Dungeon Boss and unlocks a Shadow Soldier extraction"
+        stackHeaderOnMobile
         headerRight={
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <div className="font-display text-[10px] tracking-[0.2em] uppercase text-[var(--sys-text-muted)]">
               Extracted Soldiers
             </div>

@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Flame, ShieldCheck, ShoppingBag, Skull, User, Volume2, VolumeX, ClipboardList, X } from 'lucide-react';
+import { Activity, Bell, Flame, ShieldCheck, ShoppingBag, Skull, UserCircle2, Volume2, VolumeX, ClipboardList, X } from 'lucide-react';
 import type { ActiveTab, GateRankId, NotificationPreferences, PenaltyState, StatKey, SystemAlarm, SystemState, UIThemeMode } from './game/types';
 import {
   activateRecoveryRation,
@@ -37,6 +37,7 @@ import {
   SHADOW_BOSSES,
   toggleNoLateNightRaids,
   updateDailyProgress,
+  updatePlayerProfile,
   upsertShopItem,
 } from './game/systemEngine';
 import { systemAudio } from './utils/audioEngine';
@@ -47,6 +48,7 @@ import { GateRankModal } from './components/GateRankModal';
 import { ManaParticles } from './components/ManaParticles';
 import { OnboardingAwakening } from './components/OnboardingAwakening';
 import { PenaltyQuestScreen } from './components/PenaltyQuestScreen';
+import { ProfileScreen } from './components/ProfileScreen';
 import { ProximityPushupModal } from './components/ProximityPushupModal';
 import { QuestCompleteModal } from './components/QuestCompleteModal';
 import { ShadowArmyScreen } from './components/ShadowArmyScreen';
@@ -370,9 +372,10 @@ export default function App() {
 
   const navItems: { id: ActiveTab; label: string; shortLabel: string; icon: React.ReactNode }[] = [
     { id: 'quest', label: 'Daily Quest', shortLabel: 'Quest', icon: <ClipboardList className="h-5 w-5" /> },
-    { id: 'status', label: 'Status', shortLabel: 'Status', icon: <User className="h-5 w-5" /> },
+    { id: 'status', label: 'Status', shortLabel: 'Status', icon: <Activity className="h-5 w-5" /> },
     { id: 'shop', label: 'System Shop', shortLabel: 'Shop', icon: <ShoppingBag className="h-5 w-5" /> },
     { id: 'shadow', label: 'Shadow Army', shortLabel: 'Shadows', icon: <Skull className="h-5 w-5" /> },
+    { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: <UserCircle2 className="h-5 w-5" /> },
   ];
 
   return (
@@ -647,13 +650,52 @@ export default function App() {
               }
             />
           )}
+
+          {activeTab === 'profile' && (
+            <ProfileScreen
+              state={state}
+              secondsToMidnight={secondsToMidnight}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenGateSelector={() => setShowGateModal(true)}
+              onOpenAlarmsModal={() => setShowAlarmsModal(true)}
+              onUpdateProfile={(updates) => {
+                const res = updatePlayerProfile(state, updates);
+                if (!res.error) {
+                  setState(res.state);
+                  notifyEvent('always', 'PROFILE UPDATED', 'Hunter profile & System calibration saved locally.');
+                }
+                return { error: res.error };
+              }}
+              onLogWeight={(weightKg) => {
+                const res = logPlayerWeight(state, weightKg);
+                if (!res.error) {
+                  setState(res.state);
+                  if (res.newlyDefeatedBosses.length > 0) {
+                    notifyEvent(
+                      'shadowBosses',
+                      'BOSS DEFEATED — [ ARISE ]',
+                      `${res.newlyDefeatedBosses.map((b) => b.bossName).join(', ')} defeated! Tap [ ARISE ] to extract.`
+                    );
+                  }
+                }
+                return { newlyDefeatedBosses: res.newlyDefeatedBosses, error: res.error };
+              }}
+            />
+          )}
         </div>
 
         {/* Desktop Companion Holographic Vitals Rail */}
         <aside aria-label="Player Vitals Summary" className="mt-5 hidden lg:mt-0 lg:block">
           <SystemFrame header="[ PLAYER HUD ]" showEmblem={false} compact>
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  systemAudio.playChime(1.05);
+                  setActiveTab('profile');
+                }}
+                className="flex w-full items-center justify-between gap-3 text-left transition hover:opacity-90"
+              >
                 <div>
                   <div className="font-display text-base font-bold tracking-[0.16em] text-[var(--sys-text)]">
                     {state.player.name}
@@ -664,7 +706,7 @@ export default function App() {
                   <div className="text-[11px] text-[var(--sys-primary-bright)]">{state.player.activeTitle}</div>
                 </div>
                 <GateRankBadge rank={hunterRank} size="md" />
-              </div>
+              </button>
 
               {/* Key Numbers */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -768,7 +810,7 @@ export default function App() {
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between md:px-4">
           <nav
             aria-label="System Footer Navigation"
-            className="grid h-full w-full grid-cols-4 md:flex md:h-auto md:w-auto md:items-center md:gap-2"
+            className="grid h-full w-full grid-cols-5 md:flex md:h-auto md:w-auto md:items-center md:gap-2"
           >
             {navItems.map((item) => {
               const active = activeTab === item.id;

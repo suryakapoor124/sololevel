@@ -2,7 +2,7 @@ export type GateRankId = 'E' | 'D' | 'C' | 'A' | 'S';
 
 export type UIThemeMode = 'normal' | 'monarch';
 
-export type ActiveTab = 'quest' | 'status' | 'shop' | 'shadow';
+export type ActiveTab = 'quest' | 'status' | 'shop' | 'shadow' | 'profile';
 
 export type StatKey = 'STR' | 'AGI' | 'VIT' | 'INT';
 

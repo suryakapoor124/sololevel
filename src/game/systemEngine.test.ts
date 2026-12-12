@@ -14,16 +14,19 @@ import {
   extractShadowBoss,
   getCalorieShieldStatus,
   getEffectiveTargets,
+  getHunterProfileSummary,
   getSleepBuffState,
   logMeal,
   logPlayerWeight,
   logSleepHours,
   openDailyRandomBox,
+  parseHeightToMeters,
   processDayRollover,
   purchaseShopItem,
   selectGateRank,
   toggleNoLateNightRaids,
   updateDailyProgress,
+  updatePlayerProfile,
   upsertShopItem,
 } from './systemEngine';
 
@@ -229,4 +232,42 @@ test('notification preferences default to enabled across all System event catego
   assert.equal(state.notificationPrefs.calorieWarnings, true);
   assert.equal(state.notificationPrefs.shadowBosses, true);
   assert.equal(state.notificationPrefs.penaltyAlerts, true);
+});
+
+test('Hunter Profile summary aggregates current situation, BMI, weight progress, gates, shadows, and supports editing', () => {
+  let state = createInitialState('2026-12-11', true);
+  assert.ok(Math.abs(parseHeightToMeters(`5'8"`) - 1.7272) < 0.01);
+  assert.ok(Math.abs(parseHeightToMeters('175 cm') - 1.75) < 0.001);
+
+  const initialSummary = getHunterProfileSummary(state);
+  assert.equal(initialSummary.todayStatus, 'AT_RISK');
+  assert.equal(initialSummary.weightLostKg, 0);
+  assert.equal(initialSummary.weightProgressPct, 0);
+  assert.equal(initialSummary.clearedGateCount, 0);
+  assert.equal(initialSummary.gates[0].status, 'ACTIVE');
+  assert.equal(initialSummary.gates[1].status, 'LOCKED');
+  assert.ok(initialSummary.bmi > 26 && initialSummary.bmi < 28);
+
+  // Update profile details & validate rejections
+  assert.ok(updatePlayerProfile(state, { name: '   ' }).error);
+  assert.ok(updatePlayerProfile(state, { calorieLimit: 800 }).error);
+  const edited = updatePlayerProfile(state, {
+    name: 'Surya',
+    heightDisplay: '173 cm',
+    goalWeightKg: 70,
+    calorieLimit: 1850,
+  });
+  assert.equal(edited.error, undefined);
+  state = edited.state;
+  assert.equal(state.player.name, 'SURYA');
+  assert.equal(state.daily.calorieLimit, 1850);
+
+  // Log 78 kg -> Kasaka ready to extract, 20% weight progress
+  const weighed = logPlayerWeight(state, 78);
+  const afterWeightSummary = getHunterProfileSummary(weighed.state);
+  assert.equal(afterWeightSummary.weightLostKg, 2);
+  assert.equal(afterWeightSummary.weightProgressPct, 20);
+  assert.equal(afterWeightSummary.readyToExtractCount, 1);
+  assert.equal(afterWeightSummary.bosses[0].status, 'READY');
+  assert.match(afterWeightSummary.directive, /ARISE/);
 });

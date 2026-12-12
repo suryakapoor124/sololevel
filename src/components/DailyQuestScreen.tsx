@@ -75,8 +75,9 @@ export const DailyQuestScreen: React.FC<DailyQuestScreenProps> = ({
     <SystemFrame
       header="[ ! ] QUEST INFO"
       subtitle="Daily Quest: Preparing to Become Strong"
+      stackHeaderOnMobile
       headerRight={
-        <div className="text-right">
+        <div className="text-left sm:text-right">
           <div className="font-display text-[10px] tracking-[0.2em] uppercase text-[var(--sys-text-muted)]">
             Reset Countdown
           </div>

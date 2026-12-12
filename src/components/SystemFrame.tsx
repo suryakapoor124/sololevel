@@ -9,6 +9,7 @@ interface SystemFrameProps {
   compact?: boolean;
   className?: string;
   headerRight?: React.ReactNode;
+  stackHeaderOnMobile?: boolean;
   children: React.ReactNode;
 }
 
@@ -20,6 +21,7 @@ export const SystemFrame: React.FC<SystemFrameProps> = ({
   compact = false,
   className = '',
   headerRight,
+  stackHeaderOnMobile = false,
   children,
 }) => {
   const bracketColor = danger ? 'border-[#ff334b]' : 'border-[var(--sys-primary-bright)]';
@@ -57,15 +59,21 @@ export const SystemFrame: React.FC<SystemFrameProps> = ({
       <span aria-hidden="true" className={`pointer-events-none absolute -bottom-[2px] -right-[2px] h-4 w-4 border-b-2 border-r-2 ${bracketColor}`} />
 
       {/* Content */}
-      <div className={`relative z-10 ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'}`}>
+      <div className={`relative z-10 ${compact ? 'p-4 sm:p-5' : 'p-4 sm:p-6'}`}>
         {/* System Header Band */}
         <div className="mb-5 border-b pb-4" style={{ borderColor: danger ? 'rgba(255,51,75,0.35)' : 'var(--sys-border-inner)' }}>
-          <div className="flex items-start justify-between gap-3">
+          <div
+            className={
+              stackHeaderOnMobile
+                ? 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'
+                : 'flex items-start justify-between gap-3'
+            }
+          >
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {showEmblem && <SystemExclamationEmblem danger={danger} size={compact ? 'sm' : 'md'} />}
               <div className="min-w-0">
                 <h2
-                  className={`font-display text-lg font-bold tracking-[0.22em] uppercase sm:text-xl ${
+                  className={`font-display text-base font-bold tracking-[0.16em] uppercase sm:text-xl sm:tracking-[0.22em] ${
                     danger ? 'text-[#ff8a98] system-danger-glow' : 'text-[var(--sys-text)] system-text-glow'
                   }`}
                 >
@@ -78,7 +86,11 @@ export const SystemFrame: React.FC<SystemFrameProps> = ({
                 )}
               </div>
             </div>
-            {headerRight && <div className="shrink-0">{headerRight}</div>}
+            {headerRight && (
+              <div className={stackHeaderOnMobile ? 'shrink-0 self-start sm:self-auto' : 'shrink-0'}>
+                {headerRight}
+              </div>
+            )}
           </div>
         </div>
 

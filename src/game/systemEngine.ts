@@ -1197,6 +1197,227 @@ export function extractShadowBoss(state: SystemState, bossId: string): {
   };
 }
 
+export function parseHeightToMeters(heightDisplay: string): number {
+  const cleaned = heightDisplay.trim().toLowerCase();
+  const feetInches = cleaned.match(/^(\d+)\s*['’]\s*(\d+(?:\.\d+)?)\s*["”]?$/);
+  if (feetInches) {
+    const feet = Number(feetInches[1]);
+    const inches = Number(feetInches[2]);
+    if (feet >= 3 && feet <= 8 && inches >= 0 && inches < 12) {
+      return (feet * 12 + inches) * 0.0254;
+    }
+  }
+  const cmMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*cm$/);
+  if (cmMatch) {
+    const cm = Number(cmMatch[1]);
+    if (cm >= 100 && cm <= 240) return cm / 100;
+  }
+  const mMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*m$/);
+  if (mMatch) {
+    const m = Number(mMatch[1]);
+    if (m >= 1.0 && m <= 2.4) return m;
+  }
+  return 1.7272; // Default 5'8"
+}
+
+export function getBmiAssessment(weightKg: number, heightDisplay: string): { bmi: number; category: string } {
+  const meters = parseHeightToMeters(heightDisplay);
+  const bmi = Math.round((weightKg / (meters * meters)) * 10) / 10;
+  let category = 'Healthy';
+  if (bmi < 18.5) category = 'Underweight';
+  else if (bmi < 25) category = 'Healthy Range';
+  else if (bmi < 30) category = 'Overweight';
+  else category = 'High Risk';
+  return { bmi, category };
+}
+
+export interface HunterProfileSummary {
+  hunterRank: GateRankId;
+  job: string;
+  xpPct: number;
+  bmi: number;
+  bmiCategory: string;
+  weightLostKg: number;
+  weightRemainingKg: number;
+  weightProgressPct: number;
+  todayStatus: 'CLEARED' | 'SURVIVAL' | 'IN_PROGRESS' | 'AT_RISK';
+  todayStatusLabel: string;
+  directive: string;
+  checklist: ReturnType<typeof evaluateDailyChecklist>;
+  calorieStatus: ReturnType<typeof getCalorieShieldStatus>;
+  sleepBuff: SleepBuffState;
+  totalStatPower: number;
+  gates: {
+    id: GateRankId;
+    name: string;
+    status: 'CLEARED' | 'ACTIVE' | 'UNLOCKED' | 'LOCKED';
+    lockReason: string | null;
+  }[];
+  clearedGateCount: number;
+  bosses: {
+    boss: ShadowBoss;
+    status: 'EXTRACTED' | 'READY' | 'WAIT_PREV' | 'LOCKED';
+    kgRemaining: number;
+  }[];
+  readyToExtractCount: number;
+  nextBoss: ShadowBoss | null;
+  activeAlarmsCount: number;
+}
+
+export function getHunterProfileSummary(state: SystemState): HunterProfileSummary {
+  const { player, daily, alarms } = state;
+  const hunterRank = deriveHunterRankBadge(player.level, player.currentWeightKg, player.startWeightKg);
+  const job = derivePlayerJob(player.startWeightKg, player.currentWeightKg, player.level);
+  const xpPct = Math.min(100, Math.round((player.xp / Math.max(1, player.xpToNext)) * 100));
+  const { bmi, category: bmiCategory } = getBmiAssessment(player.currentWeightKg, player.heightDisplay);
+
+  const totalToLose = Math.max(0.1, player.startWeightKg - player.goalWeightKg);
+  const weightLostKg = Math.round((player.startWeightKg - player.currentWeightKg) * 10) / 10;
+  const weightRemainingKg = Math.max(0, Math.round((player.currentWeightKg - player.goalWeightKg) * 10) / 10);
+  const weightProgressPct = Math.max(0, Math.min(100, Math.round((weightLostKg / totalToLose) * 100)));
+
+  const checklist = evaluateDailyChecklist(daily, player.activeGateRank);
+  const calorieStatus = checklist.calorieStatus;
+  const sleepBuff = getSleepBuffState(daily.sleepHours);
+
+  const clearedRanks = player.clearedGateRanks ?? [];
+  const gates = GATE_RANK_ORDER.map((id) => {
+    const lockReason = getGateRankLockReason(player, id);
+    const isCleared = clearedRanks.includes(id);
+    const isActive = player.activeGateRank === id;
+    let status: 'CLEARED' | 'ACTIVE' | 'UNLOCKED' | 'LOCKED' = 'LOCKED';
+    if (isCleared) status = 'CLEARED';
+    else if (isActive) status = 'ACTIVE';
+    else if (!lockReason) status = 'UNLOCKED';
+    return {
+      id,
+      name: GATE_RANKS[id].name,
+      status,
+      lockReason,
+    };
+  });
+
+  const bosses = SHADOW_BOSSES.map((boss, idx) => {
+    const extracted = player.extractedShadows.includes(boss.id);
+    const defeated = player.currentWeightKg <= boss.targetWeightKg;
+    const prevExtracted = idx === 0 || player.extractedShadows.includes(SHADOW_BOSSES[idx - 1].id);
+    let status: 'EXTRACTED' | 'READY' | 'WAIT_PREV' | 'LOCKED' = 'LOCKED';
+    if (extracted) status = 'EXTRACTED';
+    else if (defeated && prevExtracted) status = 'READY';
+    else if (defeated) status = 'WAIT_PREV';
+    const kgRemaining = Math.max(0, Math.round((player.currentWeightKg - boss.targetWeightKg) * 10) / 10);
+    return { boss, status, kgRemaining };
+  });
+
+  const readyToExtractCount = bosses.filter((b) => b.status === 'READY').length;
+  const nextBossEntry = bosses.find((b) => b.status !== 'EXTRACTED') ?? null;
+
+  let todayStatus: 'CLEARED' | 'SURVIVAL' | 'IN_PROGRESS' | 'AT_RISK' = 'IN_PROGRESS';
+  let todayStatusLabel = 'QUEST IN PROGRESS';
+  if (daily.questCompleted) {
+    todayStatus = 'CLEARED';
+    todayStatusLabel = 'DAILY QUEST CLEARED';
+  } else if (daily.minimumSurvivalClaimed) {
+    todayStatus = 'SURVIVAL';
+    todayStatusLabel = 'STREAK SECURED (SURVIVAL)';
+  } else if (calorieStatus.isPoisoned || (!checklist.minimumSurvival && checklist.coreCount <= 1)) {
+    todayStatus = 'AT_RISK';
+    todayStatusLabel = calorieStatus.isPoisoned ? 'POISON DAMAGE ACTIVE' : 'PENALTY RISK — LOG 1 REP';
+  }
+
+  let directive = 'Stay consistent—clear your remaining Daily Quest objectives before midnight to unlock the next Gate.';
+  if (readyToExtractCount > 0) {
+    const readyBoss = bosses.find((b) => b.status === 'READY');
+    directive = `${readyBoss?.boss.bossName ?? 'Shadow Boss'} defeated! Open Shadow Army and tap [ ARISE ] to claim +300 Gold & +3 AP.`;
+  } else if (calorieStatus.isPoisoned) {
+    directive =
+      player.inventory.recoveryRations > 0
+        ? `Calorie Shield breached (+${calorieStatus.overBy} kcal). Activate a [ RECOVERY RATION ] to block XP poison.`
+        : `Calorie Shield breached (+${calorieStatus.overBy} kcal). Close the kitchen for tonight and drink water to protect tomorrow.`;
+  } else if (!daily.questCompleted && !daily.minimumSurvivalClaimed && !checklist.minimumSurvival) {
+    directive = 'Zero-friction start: complete just 1 push-up or a 5-minute walk now to unlock Minimum Survival and protect your streak.';
+  } else if (daily.sleepHours === null) {
+    directive = 'Log last night’s sleep hours in Status to activate [WELL RESTED] (+25% XP) or automatic fatigue scaling.';
+  } else if (!daily.questCompleted && checklist.allCoreDone) {
+    directive = 'All 5 core objectives done! Open Daily Quest and claim your 3-Reward Popup & [ RANDOM BOX ].';
+  } else if (daily.questCompleted && player.abilityPoints > 0) {
+    directive = `Daily Quest cleared! You have ${player.abilityPoints} unallocated Ability Points waiting in Status.`;
+  } else if (daily.questCompleted && nextBossEntry) {
+    directive = `Today is secured! Keep your Calorie Shield intact—only ${nextBossEntry.kgRemaining.toFixed(1)} kg to defeat ${nextBossEntry.boss.bossName}.`;
+  }
+
+  const totalStatPower = player.stats.STR + player.stats.AGI + player.stats.VIT + player.stats.INT;
+  const activeAlarmsCount = alarms.filter((a) => a.enabled).length;
+
+  return {
+    hunterRank,
+    job,
+    xpPct,
+    bmi,
+    bmiCategory,
+    weightLostKg,
+    weightRemainingKg,
+    weightProgressPct,
+    todayStatus,
+    todayStatusLabel,
+    directive,
+    checklist,
+    calorieStatus,
+    sleepBuff,
+    totalStatPower,
+    gates,
+    clearedGateCount: clearedRanks.length,
+    bosses,
+    readyToExtractCount,
+    nextBoss: nextBossEntry?.boss ?? null,
+    activeAlarmsCount,
+  };
+}
+
+export function updatePlayerProfile(
+  state: SystemState,
+  updates: {
+    name?: string;
+    heightDisplay?: string;
+    goalWeightKg?: number;
+    calorieLimit?: number;
+  }
+): { state: SystemState; error?: string } {
+  const nextName = updates.name !== undefined ? updates.name.trim().toUpperCase() : state.player.name;
+  if (!nextName) return { state, error: 'Hunter name cannot be empty.' };
+
+  const nextHeight = updates.heightDisplay !== undefined ? updates.heightDisplay.trim() : state.player.heightDisplay;
+  if (!nextHeight) return { state, error: 'Enter a valid height (e.g., 5\'8" or 173 cm).' };
+
+  const nextGoal =
+    updates.goalWeightKg !== undefined ? Math.round(updates.goalWeightKg * 10) / 10 : state.player.goalWeightKg;
+  if (!Number.isFinite(nextGoal) || nextGoal < 40 || nextGoal > 200) {
+    return { state, error: 'Goal weight must be between 40 kg and 200 kg.' };
+  }
+
+  const nextCalLimit =
+    updates.calorieLimit !== undefined ? Math.round(updates.calorieLimit) : state.daily.calorieLimit;
+  if (!Number.isFinite(nextCalLimit) || nextCalLimit < 1200 || nextCalLimit > 4000) {
+    return { state, error: 'Calorie Shield limit must be between 1,200 and 4,000 kcal.' };
+  }
+
+  return {
+    state: {
+      ...state,
+      player: {
+        ...state.player,
+        name: nextName.slice(0, 20),
+        heightDisplay: nextHeight.slice(0, 14),
+        goalWeightKg: nextGoal,
+      },
+      daily: {
+        ...state.daily,
+        calorieLimit: nextCalLimit,
+      },
+    },
+  };
+}
+
 export function loadSystemState(): SystemState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
