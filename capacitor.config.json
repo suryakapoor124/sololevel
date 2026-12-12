@@ -1,0 +1,12 @@
+{
+  "appId": "com.thesystem.solofitness",
+  "appName": "THE SYSTEM",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#000000",
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

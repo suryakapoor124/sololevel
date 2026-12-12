@@ -1,0 +1,270 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+[data-system-theme="normal"] {
+  --sys-bg: #000000;
+  --sys-panel: rgba(5, 17, 36, 0.88);
+  --sys-panel-deep: rgba(3, 10, 22, 0.94);
+  --sys-primary: #22d3ee;
+  --sys-primary-bright: #7ce8ff;
+  --sys-primary-soft: rgba(34, 211, 238, 0.22);
+  --sys-primary-faint: rgba(34, 211, 238, 0.08);
+  --sys-border: rgba(56, 189, 248, 0.72);
+  --sys-border-inner: rgba(124, 232, 255, 0.28);
+  --sys-glow: rgba(0, 212, 255, 0.34);
+  --sys-glow-strong: rgba(0, 229, 255, 0.58);
+  --sys-text: #eaf8ff;
+  --sys-text-muted: #86b6d4;
+  --sys-danger: #ff334b;
+  --sys-danger-glow: rgba(255, 51, 75, 0.45);
+  --sys-grid: rgba(56, 189, 248, 0.055);
+  --sys-scanline: rgba(56, 189, 248, 0.038);
+}
+
+[data-system-theme="monarch"] {
+  --sys-bg: #000000;
+  --sys-panel: rgba(15, 6, 30, 0.9);
+  --sys-panel-deep: rgba(8, 3, 18, 0.95);
+  --sys-primary: #c084fc;
+  --sys-primary-bright: #e9d5ff;
+  --sys-primary-soft: rgba(168, 85, 247, 0.26);
+  --sys-primary-faint: rgba(168, 85, 247, 0.09);
+  --sys-border: rgba(192, 132, 252, 0.76);
+  --sys-border-inner: rgba(233, 213, 255, 0.28);
+  --sys-glow: rgba(168, 85, 247, 0.4);
+  --sys-glow-strong: rgba(192, 132, 252, 0.65);
+  --sys-text: #f5ecff;
+  --sys-text-muted: #b593d6;
+  --sys-danger: #ff334b;
+  --sys-danger-glow: rgba(255, 51, 75, 0.45);
+  --sys-grid: rgba(192, 132, 252, 0.06);
+  --sys-scanline: rgba(192, 132, 252, 0.04);
+}
+
+[data-system-theme="penalty"] {
+  --sys-bg: #000000;
+  --sys-panel: rgba(30, 5, 10, 0.92);
+  --sys-panel-deep: rgba(16, 2, 5, 0.96);
+  --sys-primary: #ff334b;
+  --sys-primary-bright: #ff8a98;
+  --sys-primary-soft: rgba(255, 51, 75, 0.24);
+  --sys-primary-faint: rgba(255, 51, 75, 0.09);
+  --sys-border: rgba(255, 51, 75, 0.85);
+  --sys-border-inner: rgba(255, 138, 152, 0.34);
+  --sys-glow: rgba(255, 42, 60, 0.45);
+  --sys-glow-strong: rgba(255, 51, 75, 0.72);
+  --sys-text: #fff0f2;
+  --sys-text-muted: #e598a2;
+  --sys-danger: #ff334b;
+  --sys-danger-glow: rgba(255, 51, 75, 0.6);
+  --sys-grid: rgba(255, 51, 75, 0.06);
+  --sys-scanline: rgba(255, 51, 75, 0.048);
+}
+
+html,
+body {
+  background-color: #000000;
+  color: var(--sys-text);
+  font-family: 'Exo 2', system-ui, -apple-system, sans-serif;
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: 'Chakra Petch', 'Exo 2', sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Authentic Solo Leveling holographic window texture */
+.system-window-surface {
+  background-color: var(--sys-panel);
+  background-image:
+    linear-gradient(to bottom, var(--sys-scanline) 1px, transparent 1px),
+    linear-gradient(to right, var(--sys-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--sys-grid) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, var(--sys-primary-faint) 0%, transparent 65%);
+  background-size: 100% 4px, 24px 24px, 24px 24px, 100% 100%;
+  border: 1px solid var(--sys-border);
+  box-shadow:
+    0 0 22px var(--sys-glow),
+    inset 0 0 18px var(--sys-primary-faint);
+}
+
+.system-subpanel {
+  background-color: var(--sys-panel-deep);
+  border: 1px solid var(--sys-border-inner);
+  box-shadow: inset 0 0 12px var(--sys-primary-faint);
+}
+
+.system-text-glow {
+  text-shadow: 0 0 10px var(--sys-glow-strong);
+}
+
+.system-danger-glow {
+  text-shadow: 0 0 12px var(--sys-danger-glow);
+}
+
+/* Vertical laser-line unfold transition (strict compositor-only transform & opacity) */
+@keyframes systemUnfold {
+  0% {
+    opacity: 0.25;
+    transform: scaleY(0.015);
+    filter: brightness(2.2);
+  }
+  38% {
+    opacity: 1;
+    transform: scaleY(0.04);
+    filter: brightness(1.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-system-unfold {
+  transform-origin: center center;
+  animation: systemUnfold 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes laserLineFlash {
+  0% {
+    opacity: 1;
+    transform: scaleX(0.35);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0.5;
+    transform: scaleX(1);
+  }
+}
+
+.animate-laser-bar {
+  animation: laserLineFlash 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes penaltyBorderPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 22px rgba(255, 42, 60, 0.45), inset 0 0 18px rgba(255, 42, 60, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 38px rgba(255, 42, 60, 0.8), inset 0 0 28px rgba(255, 42, 60, 0.24);
+  }
+}
+
+.penalty-pulse {
+  animation: penaltyBorderPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes penaltyGlitchShift {
+  0%,
+  92%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  94% {
+    transform: translate3d(-2px, 0, 0);
+    opacity: 0.92;
+  }
+  96% {
+    transform: translate3d(2px, 0, 0);
+    opacity: 0.96;
+  }
+  98% {
+    transform: translate3d(-1px, 0, 0);
+    opacity: 0.94;
+  }
+}
+
+.penalty-glitch {
+  animation: penaltyGlitchShift 3.6s linear infinite;
+}
+
+@keyframes statFlash {
+  0% {
+    transform: scale(1.18);
+    filter: brightness(1.9);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-stat-flash {
+  animation: statFlash 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes arisePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 20px rgba(168, 85, 247, 0.55), inset 0 0 18px rgba(168, 85, 247, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 42px rgba(192, 132, 252, 0.95), inset 0 0 30px rgba(168, 85, 247, 0.45);
+  }
+}
+
+.arise-button-glow {
+  animation: arisePulse 2.2s ease-in-out infinite;
+}
+
+@keyframes manaDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.75;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(14px, -420px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.mana-particle {
+  will-change: transform, opacity;
+  animation: manaDrift 18s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-system-unfold,
+  .animate-laser-bar,
+  .penalty-pulse,
+  .penalty-glitch,
+  .animate-stat-flash,
+  .arise-button-glow,
+  .mana-particle {
+    animation: none !important;
+  }
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sys-border-inner);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sys-primary);
+}

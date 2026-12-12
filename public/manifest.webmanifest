@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "THE SYSTEM — Solo Leveling Fitness",
+  "short_name": "THE SYSTEM",
+  "description": "Offline-first AMOLED holographic fitness and habit RPG System.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
